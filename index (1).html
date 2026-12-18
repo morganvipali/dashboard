@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>Tableau de bord mural</title>
+<meta name="claude:search" content="Tableau de bord paysage pour un vieil iPad mini accroché au mur. Affiche l'horloge, la météo du jour à Lomme, les dîners de la semaine, l'agenda Apple du jour et un aperçu de la semaine. Passe en mode sombre au coucher du soleil et se met à jour toutes les 30 minutes. Proche d'un écran d'accueil familial ou d'une station météo murale.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=DM+Sans:wght@400;500;700&display=swap">
+<style>
+/* Layout: three columns on a landscape iPad mini. Dinners on the left, clock and a big colour-sky weather card in the middle (hourly bar along its foot), agenda on the right. Light by day, dark after sunset. Written for Safari 9: flexbox, no grid, no arrow functions. */
+:root{
+  --bg:#E4EDF5; --card:#FFFFFF; --card2:#F0F5FA; --fg:#13202C; --muted:#5A6B7B; --line:#D5E0EA;
+  --accent:#F2542D; --on-accent:#FFFFFF; --accent-soft:#FFE6DE;
+  --rain:#3C8DFF; --ok:#1E9E6A;
+  --font-d:'Bricolage Grotesque','Helvetica Neue',Helvetica,Arial,sans-serif;
+  --font-b:'DM Sans','Helvetica Neue',Helvetica,Arial,sans-serif;
+}
+:root[data-theme="dark"]{
+  --bg:#080D13; --card:#131C26; --card2:#1B2634; --fg:#EDF2F7; --muted:#92A2B3; --line:#243243;
+  --accent:#FF7A59; --on-accent:#1A0B06; --accent-soft:#3A1E15;
+  --rain:#5AA2FF; --ok:#4CD39A;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-b);font-size:15px;line-height:1.35;overflow:hidden;-webkit-text-size-adjust:100%}
+.app{height:100%;display:-webkit-flex;display:flex;padding:12px;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));gap:12px}
+.col{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;min-width:0;min-height:0}
+.col>*{margin-bottom:12px}
+.col>*:last-child{margin-bottom:0}
+.left{width:270px;-webkit-flex:none;flex:none}
+.mid{-webkit-flex:1;flex:1}
+.row{-webkit-flex:1;flex:1;display:-webkit-flex;display:flex;min-height:0}
+.row>*{-webkit-flex:1;flex:1;min-width:0;margin-right:12px}
+.row>*:last-child{margin-right:0}
+.ag{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;overflow:hidden;padding:12px 14px}
+.agtoday{-webkit-flex:1;flex:1;min-height:0;overflow:hidden}
+.h2w{margin-top:8px;-webkit-flex:none;flex:none}
+.card{background:var(--card);border-radius:22px;padding:14px 16px;min-height:0;min-width:0}
+.fill{-webkit-flex:1;flex:1;overflow:hidden}
+h2{font-family:var(--font-d);font-weight:800;font-size:13px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 10px;display:-webkit-flex;display:flex;-webkit-justify-content:space-between;justify-content:space-between}
+h2 span{font-weight:500;letter-spacing:.02em;text-transform:none}
+
+/* dinners */
+.dn{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;height:100%}
+.dn h2{-webkit-flex:none;flex:none}
+.dlist{-webkit-flex:1;flex:1;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;min-height:0}
+.dinner{-webkit-flex:1;flex:1;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;padding:0 8px;border-radius:14px;min-height:0;margin-bottom:3px}
+.dinner:last-child{margin-bottom:0}
+.dinner .dd{width:38px;-webkit-flex:none;flex:none;font-family:var(--font-d);font-weight:800;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.dinner .em{font-size:22px;width:30px;-webkit-flex:none;flex:none;text-align:center}
+.dinner .tx{-webkit-flex:1;flex:1;min-width:0;padding-left:6px}
+.dinner .nm{font-weight:700;font-size:13px;line-height:1.2;max-height:2.4em;overflow:hidden}
+.dinner .mn{font-size:11px;color:var(--muted)}
+.dinner.today{background:var(--accent);color:var(--on-accent)}
+.dinner.today .dd,.dinner.today .mn{color:var(--on-accent);opacity:.85}
+.dinner.past{opacity:.45}
+
+/* clock */
+.clock{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;padding:2px 8px 0;-webkit-flex:none;flex:none}
+.time{font-family:var(--font-d);font-weight:800;font-size:84px;line-height:1.1;letter-spacing:-.03em;white-space:nowrap}
+.date{text-align:right;padding-bottom:6px}
+.date b{display:block;font-family:var(--font-d);font-weight:800;font-size:26px;text-transform:capitalize;line-height:1.1}
+.date span{font-size:15px;color:var(--muted)}
+
+/* weather */
+.wx{border-radius:22px;padding:12px 14px 10px;color:#fff;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;min-height:0;text-shadow:0 1px 6px rgba(0,0,0,.22);background:#3A8DFF}
+.wx-top{display:-webkit-flex;display:flex;-webkit-justify-content:space-between;justify-content:space-between;-webkit-align-items:center;align-items:center;-webkit-flex:1;flex:1;min-height:0}
+.wx-loc{font-family:var(--font-d);font-weight:700;font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.9}
+.temp{font-family:var(--font-d);font-weight:800;font-size:68px;line-height:1;letter-spacing:-.05em}
+.temp sup{font-size:26px;vertical-align:top;position:relative;top:6px;letter-spacing:0}
+.cond{font-family:var(--font-d);font-weight:700;font-size:16px;margin-top:2px}
+.feels{font-size:12px;opacity:.9}
+.ico{font-size:56px;line-height:1;text-align:center}
+.facts{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin:6px -3px 8px}
+.facts div{width:calc(50% - 6px);margin:3px;background:rgba(255,255,255,.16);border-radius:10px;padding:4px 6px;text-align:center}
+.facts b{display:block;font-family:var(--font-d);font-weight:800;font-size:14px}
+.facts span{font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;opacity:.85}
+.hours{display:-webkit-flex;display:flex;-webkit-align-items:flex-end;align-items:flex-end;height:56px;-webkit-flex:none;flex:none}
+.h{-webkit-flex:1;flex:1;height:100%;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:flex-end;justify-content:flex-end;-webkit-align-items:center;align-items:center;padding:0 1.5px;min-width:0}
+.h i{display:block;width:100%;border-radius:6px;background:rgba(255,255,255,.34);min-height:8px}
+.h.r1 i{background:rgba(160,205,255,.75)}
+.h.r2 i{background:#2E7BFF;box-shadow:0 0 0 1px rgba(255,255,255,.5)}
+.h.past i{opacity:.4}
+.h.now i{background:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.55)}
+.hl{display:-webkit-flex;display:flex;font-size:9.5px;margin-top:4px;opacity:.9;-webkit-flex:none;flex:none}
+.hl span{-webkit-flex:1;flex:1;text-align:center;min-width:0}
+.hnote{font-size:11px;opacity:.85;margin-top:2px;-webkit-flex:none;flex:none}
+
+/* agenda */
+.ev{display:-webkit-flex;display:flex;padding:5px 0;border-bottom:1px solid var(--line);-webkit-align-items:flex-start;align-items:flex-start}
+.ev:last-child{border-bottom:0}
+.ev .t{width:46px;-webkit-flex:none;flex:none;font-family:var(--font-d);font-weight:800;font-size:13px;color:var(--accent)}
+.ev .t.all{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding-top:3px}
+.ev .x{-webkit-flex:1;flex:1;min-width:0}
+.ev .x b{display:block;font-weight:700;font-size:13px;line-height:1.25;max-height:2.5em;overflow:hidden}
+.ev .x span{font-size:12px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev.done{opacity:.4}
+.empty{color:var(--muted);padding:16px 0;text-align:center;font-size:14px}
+.week{-webkit-flex:none;flex:none}
+.wd{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;padding:3px 6px;border-radius:12px;margin-bottom:2px}
+.wd .l{width:44px;-webkit-flex:none;flex:none;font-family:var(--font-d);font-weight:800;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.wd .l em{font-style:normal;color:var(--fg);margin-left:3px}
+.wd .s{-webkit-flex:1;flex:1;min-width:0;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wd .n{-webkit-flex:none;flex:none;font-size:11px;font-weight:700;background:var(--card2);border-radius:10px;padding:1px 8px;margin-left:6px}
+.wd.today{background:var(--accent-soft)}
+.wd.today .l{color:var(--accent)}
+.wd.none .s{color:var(--muted)}
+.foot{font-size:10px;color:var(--muted);text-align:right;-webkit-flex:none;flex:none}
+.err{color:var(--accent)}
+
+/* fiche recette */
+.dinner{cursor:pointer;-webkit-tap-highlight-color:rgba(0,0,0,.08)}
+.dinner .go{-webkit-flex:none;flex:none;font-size:16px;opacity:.45;padding-left:2px}
+.modal{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(5,10,16,.6);z-index:50;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;padding:14px}
+.modal[hidden]{display:none}
+.sheet{background:var(--card);color:var(--fg);border-radius:24px;width:100%;max-width:900px;max-height:100%;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;overflow:hidden}
+.sh-head{display:-webkit-flex;display:flex;-webkit-align-items:flex-start;align-items:flex-start;padding:16px 18px 10px;border-bottom:1px solid var(--line);-webkit-flex:none;flex:none}
+.sh-head .tt{-webkit-flex:1;flex:1;min-width:0}
+.sh-head h3{font-family:var(--font-d);font-weight:800;font-size:22px;line-height:1.15;margin:0 0 6px;letter-spacing:-.01em}
+.chips span{display:inline-block;font-size:12px;font-weight:700;background:var(--card2);border-radius:12px;padding:3px 10px;margin:0 6px 4px 0}
+.chips span.hot{background:var(--accent);color:var(--on-accent)}
+.xbtn{-webkit-flex:none;flex:none;width:44px;height:44px;border-radius:22px;border:0;background:var(--card2);color:var(--fg);font-size:22px;line-height:1;margin-left:10px;cursor:pointer}
+.sh-body{display:-webkit-flex;display:flex;-webkit-flex:1;flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 18px 18px}
+.sh-body>div{min-width:0}
+.sh-ing{width:300px;-webkit-flex:none;flex:none;margin-right:22px}
+.sh-steps{-webkit-flex:1;flex:1}
+.sh-body h4{font-family:var(--font-d);font-weight:800;font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.sh-body ul{list-style:none;margin:0;padding:0}
+.sh-body li.i{display:-webkit-flex;display:flex;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+.sh-body li.i b{width:86px;-webkit-flex:none;flex:none;font-family:var(--font-d);font-weight:800;color:var(--accent)}
+.sh-body li.i span{-webkit-flex:1;flex:1;min-width:0}
+.sh-body ol{margin:0;padding:0;list-style:none}
+.sh-body ol li{display:-webkit-flex;display:flex;margin-bottom:12px;font-size:16px;line-height:1.4}
+.sh-body ol li em{-webkit-flex:none;flex:none;width:28px;height:28px;border-radius:14px;background:var(--accent);color:var(--on-accent);font-style:normal;font-family:var(--font-d);font-weight:800;font-size:14px;text-align:center;line-height:28px;margin-right:12px}
+.sh-body ol li span{-webkit-flex:1;flex:1;min-width:0}
+.tip{background:var(--accent-soft);border-radius:14px;padding:10px 12px;font-size:14px;margin-top:6px}
+</style>
+
+</head><body>
+<div class="app">
+  <div class="col left">
+    <div class="card fill dn"><h2>Dîners <span id="dweek"></span></h2><div class="dlist" id="dinners"></div></div>
+  </div>
+
+  <div class="col mid">
+    <div class="clock"><div class="time" id="time">--:--</div><div class="date"><b id="dday">&nbsp;</b><span id="ddate">&nbsp;</span></div></div>
+    <div class="row">
+      <div class="card ag">
+        <h2>Aujourd'hui <span id="agcount"></span></h2>
+        <div class="agtoday" id="today"></div>
+        <h2 class="h2w">Semaine</h2>
+        <div id="week"></div>
+      </div>
+      <div class="wx" id="wx">
+        <div class="wx-loc" id="wloc">Lomme</div>
+        <div class="wx-top">
+          <div><div class="temp" id="wtemp">--<sup>°</sup></div><div class="cond" id="wcond">Chargement…</div><div class="feels" id="wfeels">&nbsp;</div></div>
+          <div class="ico" id="wico">⛅</div>
+        </div>
+        <div class="facts" id="wfacts"></div>
+        <div class="hours" id="whours"></div>
+        <div class="hl" id="whl"></div>
+      </div>
+    </div>
+    <div class="foot" id="foot">&nbsp;</div>
+  </div>
+</div>
+
+<div class="modal" id="modal" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+
+<script>
+(function(){
+/* ---------- réglages ---------- */
+var LAT=50.6469, LON=2.9867, PLACE='Lomme';
+var ICS_URL='https://p103-caldav.icloud.com/published/2/MTg4MTk1NTI3MTg4MTk1NSI0PHvxvjw3iYHQatKh7pFteXPKooDOEQjWaHfTef9p';
+var REFRESH_MS=30*60*1000;
+
+/* Dîners de la semaine, du lundi au dimanche (copie de l'artefact Dîners de la semaine) */
+var DINNERS=[
+ ['Wok de dinde, légumes croquants et nouilles',25,'🍜'],
+ ['Boulettes de dinde, sauce tomate et haricots verts',40,'🍝'],
+ ['Dahl de lentilles corail et épinards',30,'🥘'],
+ ['Cabillaud en papillote, haricots verts et pommes de terre',40,'🐟'],
+ ['Chili de bœuf aux haricots rouges',40,'🌶️'],
+ ['Curry de pois chiches, épinards et riz',30,'🍛'],
+ ['Hachis de bœuf et purée de patate douce',50,'🥧']
+];
+
+var DN=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+var DS=['dim','lun','mar','mer','jeu','ven','sam'];
+var MN=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+var LSK='mural.ics.v1';
+
+/* Recettes de la semaine (mêmes données que l'artefact Dîners de la semaine).
+   Quantités par adulte, multipliées par EQ : 1 adulte + enfants de 6, 11 et 13 ans = 1 + 0,6 + 0,8 + 1 = 3,4 parts. */
+var RECIPES=[{"n": "Wok de dinde, légumes croquants et nouilles", "t": 25, "kcal": 560, "p": 40, "ing": [["escalope de dinde", 130, "g"], ["nouilles de blé", 70, "g"], ["poivron rouge", 0.5, ""], ["carottes", 80, "g"], ["chou blanc", 100, "g"], ["gousse d'ail", 1, ""], ["sauce soja", 20, "ml"], ["huile d'olive", 10, "ml"]], "steps": ["Coupez la dinde en lanières. Taillez le poivron, les carottes et le chou en bâtonnets fins.", "Cuisez les nouilles selon le paquet, égouttez-les.", "Chauffez l'huile dans un wok ou une grande poêle. Saisissez la dinde 4 minutes, réservez.", "Ajoutez les légumes et l'ail haché, faites sauter 5 minutes à feu vif.", "Remettez la dinde et les nouilles, versez la sauce soja, mélangez 2 minutes."], "info": "La sauce soja est très salée : on en met peu pour les enfants et chacun en rajoute à table."}, {"n": "Boulettes de dinde, sauce tomate et haricots verts", "t": 40, "kcal": 630, "p": 40, "ing": [["dinde hachée", 130, "g"], ["chapelure", 10, "g"], ["semoule", 70, "g"], ["tomates concassées", 150, "g"], ["haricots verts", 150, "g"], ["oignon", 0.5, ""], ["huile d'olive", 10, "ml"]], "steps": ["Mélangez la dinde hachée avec la chapelure, la moitié de l'oignon râpé, du sel et du poivre.", "Formez des boulettes de la taille d'une noix (sans casser les noix, c'est juste la taille).", "Faites dorer les boulettes dans l'huile 5 minutes, puis ajoutez les tomates et le reste d'oignon.", "Laissez mijoter 15 minutes à couvert.", "Cuisez les haricots verts à l'eau bouillante 8 minutes. Préparez la semoule avec de l'eau bouillante salée.", "Servez les boulettes en sauce avec la semoule et les haricots verts."], "info": "Mixez la sauce si les petits n'aiment pas les morceaux de légumes."}, {"n": "Dahl de lentilles corail et épinards", "t": 30, "kcal": 680, "p": 30, "ing": [["lentilles corail", 80, "g"], ["riz", 50, "g"], ["tomates concassées", 100, "g"], ["épinards frais", 80, "g"], ["oignon", 0.5, ""], ["yaourt nature", 100, "g"], ["curry en poudre", 3, "g"], ["huile d'olive", 10, "ml"]], "steps": ["Émincez l'oignon et faites-le revenir dans l'huile 4 minutes avec le curry.", "Ajoutez les lentilles rincées, les tomates et 250 ml d'eau. Salez.", "Laissez cuire 15 minutes à feu doux en remuant de temps en temps, jusqu'à une texture de soupe épaisse.", "Pendant ce temps, cuisez le riz dans l'eau salée.", "Ajoutez les épinards dans le dahl 2 minutes avant la fin.", "Servez avec le riz et une cuillerée de yaourt nature."], "info": "Les lentilles corail cuisent en 15 minutes sans trempage : pratiques pour un soir de semaine."}, {"n": "Cabillaud en papillote, haricots verts et pommes de terre", "t": 40, "kcal": 450, "p": 33, "ing": [["cabillaud", 140, "g"], ["haricots verts", 150, "g"], ["pommes de terre", 200, "g"], ["citron", 0.25, ""], ["huile d'olive", 15, "ml"]], "steps": ["Préchauffez le four à 190 °C. Épluchez les pommes de terre et coupez-les en quartiers.", "Faites cuire les pommes de terre 10 minutes à l'eau bouillante, égouttez.", "Posez le cabillaud sur une feuille de papier cuisson avec les haricots verts. Ajoutez le jus de citron, l'huile, du sel et du poivre.", "Fermez la papillote en repliant bien les bords.", "Enfournez la papillote avec les pommes de terre sur une plaque, 20 minutes.", "Ouvrez la papillote à table : la vapeur parfume le poisson."], "info": "Vérifiez les arêtes dans l'assiette du plus jeune avant de le servir."}, {"n": "Chili de bœuf aux haricots rouges", "t": 40, "kcal": 620, "p": 36, "ing": [["bœuf haché 5 %", 120, "g"], ["haricots rouges", 100, "g"], ["tomates concassées", 150, "g"], ["poivron rouge", 0.5, ""], ["oignon", 0.5, ""], ["riz", 60, "g"], ["huile d'olive", 10, "ml"], ["paprika", 2, "g"]], "steps": ["Émincez l'oignon et coupez le poivron en petits dés.", "Dans une sauteuse, faites revenir l'oignon et le poivron dans l'huile 5 minutes.", "Ajoutez le bœuf haché et le paprika. Faites dorer 5 minutes en émiettant la viande.", "Versez les tomates concassées et les haricots rouges rincés et égouttés. Salez, poivrez.", "Laissez mijoter à feu doux 20 minutes. Pendant ce temps, cuisez le riz.", "Servez le chili sur le riz. Le piment se dose à part, dans l'assiette des adultes."], "info": "Gardez le piment pour la fin et à part : les enfants goûtent le chili sans le feu."}, {"n": "Curry de pois chiches, épinards et riz", "t": 30, "kcal": 610, "p": 25, "ing": [["pois chiches", 130, "g"], ["riz", 60, "g"], ["tomates concassées", 120, "g"], ["épinards frais", 100, "g"], ["oignon", 0.5, ""], ["yaourt nature", 100, "g"], ["curry en poudre", 3, "g"], ["huile d'olive", 10, "ml"]], "steps": ["Émincez l'oignon et faites-le dorer dans l'huile 4 minutes avec le curry.", "Ajoutez les tomates concassées et les pois chiches rincés et égouttés. Salez.", "Laissez mijoter 15 minutes à feu doux.", "Cuisez le riz pendant ce temps.", "Ajoutez les épinards 2 minutes avant la fin.", "Servez sur le riz avec le yaourt nature."], "info": "Pois chiches et riz se complètent : ensemble, leurs protéines sont plus complètes. C'est un vrai repas sans viande."}, {"n": "Hachis de bœuf et purée de patate douce", "t": 50, "kcal": 520, "p": 34, "ing": [["bœuf haché 5 %", 110, "g"], ["patate douce", 220, "g"], ["carottes", 80, "g"], ["oignon", 0.5, ""], ["lait", 40, "ml"], ["fromage râpé", 20, "g"], ["huile d'olive", 5, "ml"]], "steps": ["Préchauffez le four à 200 °C. Épluchez la patate douce et cuisez-la 15 minutes à l'eau.", "Faites revenir l'oignon et les carottes en petits dés dans l'huile 5 minutes.", "Ajoutez le bœuf haché, salez, poivrez et cuisez 6 minutes.", "Écrasez la patate douce avec le lait pour obtenir une purée lisse.", "Dans un plat, étalez la viande, couvrez de purée, parsemez de fromage.", "Enfournez 15 minutes pour gratiner."], "info": "Les carottes cachées dans la viande sont une bonne astuce pour les enfants qui boudent les légumes."}];
+var EQ=3.4, PERSONS=4;
+function roundQty(q,u){
+  if(u==='')return Math.max(1,Math.ceil(q-1e-9));
+  if(q<10)return Math.ceil(q-1e-9);
+  if(q<100)return Math.ceil(q/5-1e-9)*5;
+  return Math.ceil(q/10-1e-9)*10;
+}
+function nf(n,d){var f=Math.pow(10,d||0);return String(Math.round(n*f)/f).replace('.',',');}
+function fmtQty(q,u){
+  if(u==='')return nf(q,1);
+  if(u==='g'&&q>=1000)return nf(q/1000,2)+' kg';
+  if(u==='ml'&&q>=1000)return nf(q/1000,2)+' L';
+  return nf(q,0)+' '+u;
+}
+function openRecipe(i){
+  var r=RECIPES[i];if(!r)return;
+  var ing='',st='',k;
+  for(k=0;k<r.ing.length;k++){
+    var g=r.ing[k];
+    ing+='<li class="i"><b>'+fmtQty(roundQty(g[1]*EQ,g[2]),g[2])+'</b><span>'+esc(g[0])+'</span></li>';
+  }
+  for(k=0;k<r.steps.length;k++)st+='<li><em>'+(k+1)+'</em><span>'+esc(r.steps[k])+'</span></li>';
+  $('sheet').innerHTML=
+    '<div class="sh-head"><div class="tt"><h3>'+esc(r.n)+'</h3><div class="chips"><span class="hot">'+DN[(i+1)%7]+'</span><span>'+r.t+' min</span><span>'+r.kcal+' kcal / adulte</span><span>'+PERSONS+' personnes</span></div></div><button class="xbtn" id="xclose" type="button" aria-label="Fermer">&times;</button></div>'+
+    '<div class="sh-body"><div class="sh-ing"><h4>Ingrédients</h4><ul>'+ing+'</ul></div><div class="sh-steps"><h4>Préparation</h4><ol>'+st+'</ol>'+(r.info?'<div class="tip">'+esc(r.info)+'</div>':'')+'</div></div>';
+  $('modal').hidden=false;
+  $('xclose').onclick=closeRecipe;
+}
+function closeRecipe(){$('modal').hidden=true;}
+$('modal').onclick=function(e){if(e.target===$('modal'))closeRecipe();};
+document.onkeydown=function(e){if(e.keyCode===27)closeRecipe();};
+
+function $(id){return document.getElementById(id);}
+function pad(n){return n<10?'0'+n:''+n;}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function addDays(d,n){return new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);}
+function sod(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate());}
+function mondayOf(d){var x=sod(d);x.setDate(x.getDate()-((x.getDay()+6)%7));return x;}
+function hm(d){return pad(d.getHours())+':'+pad(d.getMinutes());}
+
+/* ---------- horloge et thème ---------- */
+var sun=null; /* {rise:Date,set:Date} */
+function isNight(now){
+  if(sun)return now<sun.rise||now>sun.set;
+  var h=now.getHours();return h<8||h>=17;
+}
+function applyTheme(){
+  var n=isNight(new Date());
+  var t=n?'dark':'light';
+  if(document.documentElement.getAttribute('data-theme')!==t)document.documentElement.setAttribute('data-theme',t);
+  return n;
+}
+function tick(){
+  var d=new Date();
+  $('time').textContent=hm(d);
+  $('dday').textContent=DN[d.getDay()];
+  $('ddate').textContent=d.getDate()+' '+MN[d.getMonth()]+' '+d.getFullYear();
+  applyTheme();
+}
+
+/* ---------- dîners ---------- */
+function renderDinners(){
+  var now=new Date(),mon=mondayOf(now),ti=(now.getDay()+6)%7,h='';
+  var end=addDays(mon,6);
+  $('dweek').textContent=mon.getDate()+' – '+end.getDate()+' '+MN[end.getMonth()].slice(0,4)+(MN[end.getMonth()].length>4?'.':'');
+  for(var i=0;i<7;i++){
+    var d=DINNERS[i],cls='dinner'+(i===ti?' today':(i<ti?' past':''));
+    h+='<div class="'+cls+'" data-i="'+i+'"><div class="dd">'+DS[(i+1)%7]+'</div><div class="em">'+d[2]+'</div><div class="tx"><div class="nm">'+esc(d[0])+'</div><div class="mn">'+d[1]+' min</div></div><div class="go">›</div></div>';
+  }
+  $('dinners').innerHTML=h;
+  var els=$('dinners').children;
+  for(var k=0;k<els.length;k++)(function(el){el.onclick=function(){openRecipe(+el.getAttribute('data-i'));};})(els[k]);
+}
+
+/* ---------- météo ---------- */
+var WMO={
+ 0:['Ciel dégagé','☀️','🌙','clear'],1:['Plutôt dégagé','🌤️','🌙','clear'],2:['Partiellement nuageux','⛅','☁️','cloud'],3:['Couvert','☁️','☁️','cloud'],
+ 45:['Brouillard','🌫️','🌫️','fog'],48:['Brouillard givrant','🌫️','🌫️','fog'],
+ 51:['Bruine légère','🌦️','🌧️','rain'],53:['Bruine','🌦️','🌧️','rain'],55:['Bruine dense','🌧️','🌧️','rain'],56:['Bruine verglaçante','🌧️','🌧️','rain'],57:['Bruine verglaçante','🌧️','🌧️','rain'],
+ 61:['Pluie faible','🌧️','🌧️','rain'],63:['Pluie','🌧️','🌧️','rain'],65:['Forte pluie','🌧️','🌧️','rain'],66:['Pluie verglaçante','🌧️','🌧️','rain'],67:['Pluie verglaçante','🌧️','🌧️','rain'],
+ 71:['Neige faible','🌨️','🌨️','snow'],73:['Neige','🌨️','🌨️','snow'],75:['Forte neige','❄️','❄️','snow'],77:['Grésil','🌨️','🌨️','snow'],
+ 80:['Averses','🌦️','🌧️','rain'],81:['Averses','🌧️','🌧️','rain'],82:['Fortes averses','🌧️','🌧️','rain'],
+ 85:['Averses de neige','🌨️','🌨️','snow'],86:['Averses de neige','🌨️','🌨️','snow'],
+ 95:['Orage','⛈️','⛈️','storm'],96:['Orage et grêle','⛈️','⛈️','storm'],99:['Orage et grêle','⛈️','⛈️','storm']
+};
+var SKY={
+ day:{clear:['#2F7BFF','#7FC6FF'],cloud:['#5C7288','#93A8BC'],fog:['#738290','#A4B0BB'],rain:['#44597A','#7B93B0'],snow:['#6683A2','#A9C1D6'],storm:['#2E3552','#5E6388']},
+ night:{clear:['#0B1636','#27408A'],cloud:['#18222F','#37475A'],fog:['#222B34','#46525E'],rain:['#131C2B','#33465E'],snow:['#1F2C3D','#4A6280'],storm:['#161A2B','#3A3F63']}
+};
+function pj(s){ /* "2026-12-16T08:41" -> Date local */
+  var m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(s);
+  return m?new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5]):null;
+}
+function xhr(url,cb,timeout){
+  var x=new XMLHttpRequest(),done=false;
+  function fin(ok,t){if(done)return;done=true;cb(ok,t);}
+  try{
+    x.open('GET',url,true);x.timeout=timeout||15000;
+    x.onreadystatechange=function(){if(x.readyState===4)fin(x.status>=200&&x.status<300,x.responseText);};
+    x.onerror=function(){fin(false,'');};x.ontimeout=function(){fin(false,'');};
+    x.send();
+  }catch(e){fin(false,'');}
+}
+function loadWeather(){
+  var url='https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+
+   '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation'+
+   '&hourly=temperature_2m,precipitation_probability'+
+   '&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max'+
+   '&timezone=Europe%2FParis&forecast_days=2&wind_speed_unit=kmh';
+  xhr(url,function(ok,t){
+    var j=null;
+    if(ok){try{j=JSON.parse(t);}catch(e){}}
+    if(!j||!j.current||!j.daily){$('wcond').textContent='Météo indisponible';$('wfeels').textContent='Nouvel essai dans 30 min';return;}
+    drawWeather(j);
+  });
+}
+function drawWeather(j){
+  var now=new Date(),c=j.current,dl=j.daily;
+  sun={rise:pj(dl.sunrise[0]),set:pj(dl.sunset[0])};
+  var night=applyTheme();
+  var w=WMO[c.weather_code]||['Météo','⛅','☁️','cloud'];
+  var pal=SKY[night?'night':'day'][w[3]]||SKY.day.cloud;
+  var el=$('wx');
+  el.style.background='#'+pal[0].slice(1);
+  el.style.background='-webkit-linear-gradient(top,'+pal[0]+','+pal[1]+')';
+  el.style.background='linear-gradient(180deg,'+pal[0]+','+pal[1]+')';
+  $('wloc').textContent=PLACE+' · aujourd\'hui';
+  $('wtemp').innerHTML=Math.round(c.temperature_2m)+'<sup>°</sup>';
+  $('wcond').textContent=w[0];
+  $('wfeels').textContent='Ressenti '+Math.round(c.apparent_temperature)+'° · vent '+Math.round(c.wind_speed_10m)+' km/h';
+  $('wico').textContent=(night&&w[2])?w[2]:w[1];
+  var rain=dl.precipitation_probability_max?dl.precipitation_probability_max[0]:0;
+  $('wfacts').innerHTML=
+    '<div><b>'+Math.round(dl.temperature_2m_min[0])+'° / '+Math.round(dl.temperature_2m_max[0])+'°</b><span>Min / max</span></div>'+
+    '<div><b>'+rain+' %</b><span>Pluie</span></div>'+
+    '<div><b>'+hm(sun.rise)+'</b><span>Lever</span></div>'+
+    '<div><b>'+hm(sun.set)+'</b><span>Coucher</span></div>';
+  /* barre horaire du jour */
+  var T=j.hourly.temperature_2m,P=j.hourly.precipitation_probability,mn=999,mx=-999,i;
+  for(i=0;i<24;i++){if(T[i]<mn)mn=T[i];if(T[i]>mx)mx=T[i];}
+  var span=Math.max(1,mx-mn),h='',lab='',nh=now.getHours();
+  for(i=0;i<24;i++){
+    var pr=P[i]||0,cls='h'+(pr>=50?' r2':(pr>=20?' r1':''))+(i<nh?' past':'')+(i===nh?' now':'');
+    var ht=Math.round(8+((T[i]-mn)/span)*40);
+    h+='<div class="'+cls+'"><i style="height:'+ht+'px"></i></div>';
+    lab+='<span>'+(i%3===0?i+'h':'')+'</span>';
+  }
+  $('whours').innerHTML=h;$('whl').innerHTML=lab;
+  stamp('météo');
+}
+
+/* ---------- agenda (ICS) ---------- */
+function unesc(s){return s.replace(/\\n/gi,' ').replace(/\\,/g,',').replace(/\\;/g,';').replace(/\\\\/g,'\\');}
+function parseDT(v){
+  var m=/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec((v||'').replace(/^\s+|\s+$/g,''));
+  if(!m)return null;
+  if(!m[4])return new Date(+m[1],+m[2]-1,+m[3]);
+  if(m[7])return new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6]));
+  return new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6]);
+}
+function parseRR(v){
+  var r={},p=v.split(';'),i,kv;
+  for(i=0;i<p.length;i++){kv=p[i].split('=');r[kv[0].toUpperCase()]=kv[1];}
+  var o={freq:r.FREQ,interval:parseInt(r.INTERVAL||'1',10)||1,count:r.COUNT?parseInt(r.COUNT,10):0,until:r.UNTIL?parseDT(r.UNTIL):null,days:null};
+  if(r.BYDAY){
+    var map={SU:0,MO:1,TU:2,WE:3,TH:4,FR:5,SA:6};o.days=[];
+    var b=r.BYDAY.split(',');
+    for(i=0;i<b.length;i++){var k=b[i].replace(/[^A-Z]/g,'');if(map[k]!==undefined)o.days.push(map[k]);}
+  }
+  return o;
+}
+function parseICS(txt){
+  var t=txt.replace(/\r\n/g,'\n').replace(/\r/g,'\n').replace(/\n[ \t]/g,'');
+  var L=t.split('\n'),evs=[],cur=null,i;
+  for(i=0;i<L.length;i++){
+    var ln=L[i];
+    if(ln==='BEGIN:VEVENT'){cur={ex:[],title:'',loc:'',uid:'',rid:null};continue;}
+    if(ln==='END:VEVENT'){if(cur&&cur.start)evs.push(cur);cur=null;continue;}
+    if(!cur)continue;
+    var ix=ln.indexOf(':');if(ix<0)continue;
+    var name=ln.slice(0,ix).split(';')[0].toUpperCase(),val=ln.slice(ix+1);
+    if(name==='SUMMARY')cur.title=unesc(val);
+    else if(name==='LOCATION')cur.loc=unesc(val);
+    else if(name==='UID')cur.uid=val;
+    else if(name==='DTSTART'){cur.start=parseDT(val);cur.allDay=val.replace(/\s/g,'').length===8;}
+    else if(name==='DTEND')cur.end=parseDT(val);
+    else if(name==='RRULE')cur.rr=parseRR(val);
+    else if(name==='EXDATE'){var ps=val.split(',');for(var k=0;k<ps.length;k++){var dd=parseDT(ps[k]);if(dd)cur.ex.push(ymd(dd));}}
+    else if(name==='RECURRENCE-ID'){var rd=parseDT(val);if(rd)cur.rid=ymd(rd);}
+  }
+  return evs;
+}
+function occurrences(evs,rs,re){
+  var out=[],ov={},i;
+  for(i=0;i<evs.length;i++)if(evs[i].rid)ov[evs[i].uid+'|'+evs[i].rid]=1;
+  function add(e,st,dur){
+    var en=new Date(st.getTime()+(dur>0?dur:60000));
+    if(st<re&&en>rs)out.push({title:e.title||'(sans titre)',loc:e.loc,start:st,end:en,allDay:!!e.allDay});
+  }
+  for(i=0;i<evs.length;i++){
+    var e=evs[i],dur=e.end?e.end.getTime()-e.start.getTime():(e.allDay?86400000:0);
+    if(!e.rr){add(e,e.start,dur);continue;}
+    var rr=e.rr,sd=sod(e.start),cnt=0,d,guard=0;
+    for(d=sd;d<re&&guard<4000;d=addDays(d,1),guard++){
+      if(rr.until&&d>rr.until)break;
+      var ok=false,dd=Math.round((d-sd)/86400000);
+      if(rr.freq==='DAILY')ok=dd%rr.interval===0;
+      else if(rr.freq==='WEEKLY'){
+        var wk=Math.round((mondayOf(d)-mondayOf(sd))/604800000);
+        var days=rr.days||[sd.getDay()];
+        ok=wk%rr.interval===0&&days.indexOf(d.getDay())>=0;
+      }else if(rr.freq==='MONTHLY'){
+        ok=d.getDate()===sd.getDate()&&(((d.getFullYear()-sd.getFullYear())*12+d.getMonth()-sd.getMonth())%rr.interval===0);
+      }else if(rr.freq==='YEARLY'){
+        ok=d.getDate()===sd.getDate()&&d.getMonth()===sd.getMonth()&&((d.getFullYear()-sd.getFullYear())%rr.interval===0);
+      }
+      if(!ok)continue;
+      cnt++;if(rr.count&&cnt>rr.count)break;
+      var key=ymd(d);
+      if(e.ex.indexOf(key)>=0||ov[e.uid+'|'+key])continue;
+      add(e,new Date(d.getFullYear(),d.getMonth(),d.getDate(),e.start.getHours(),e.start.getMinutes()),dur);
+    }
+  }
+  return out;
+}
+var evCache=null;
+function forDay(day){
+  var a=sod(day),b=addDays(a,1),r=[],i;
+  for(i=0;i<evCache.length;i++){var o=evCache[i];if(o.start<b&&o.end>a)r.push(o);}
+  r.sort(function(x,y){if(x.allDay!==y.allDay)return x.allDay?-1:1;return x.start-y.start;});
+  return r;
+}
+function renderAgenda(){
+  var now=new Date(),mon=mondayOf(now),i;
+  if(!evCache){return;}
+  var td=forDay(now),h='';
+  $('agcount').textContent=td.length?td.length+(td.length>1?' événements':' événement'):'';
+  if(!td.length)h='<div class="empty">Rien de prévu aujourd\'hui.</div>';
+  var shown=0;
+  for(i=0;i<td.length&&shown<4;i++,shown++){
+    var e=td[i],done=!e.allDay&&e.end<now;
+    h+='<div class="ev'+(done?' done':'')+'"><div class="t'+(e.allDay?' all':'')+'">'+(e.allDay?'Journée':hm(e.start))+'</div><div class="x"><b>'+esc(e.title)+'</b>'+
+       (e.loc?'<span>'+esc(e.loc)+'</span>':(e.allDay?'':'<span>jusqu\'à '+hm(e.end)+'</span>'))+'</div></div>';
+  }
+  if(td.length>shown)h+='<div class="empty">+ '+(td.length-shown)+' autres</div>';
+  $('today').innerHTML=h;
+  var w='';
+  for(i=0;i<7;i++){
+    var d=addDays(mon,i),ev=forDay(d),isT=ymd(d)===ymd(now),sum='';
+    var parts=[];
+    for(var k=0;k<ev.length&&k<2;k++)parts.push((ev[k].allDay?'':hm(ev[k].start)+' ')+esc(ev[k].title));
+    sum=parts.length?parts.join(' · '):'Libre';
+    w+='<div class="wd'+(isT?' today':'')+(ev.length?'':' none')+'"><div class="l">'+DS[d.getDay()]+'<em>'+d.getDate()+'</em></div><div class="s">'+sum+'</div>'+(ev.length>2?'<div class="n">'+ev.length+'</div>':'')+'</div>';
+  }
+  $('week').innerHTML=w;
+}
+function useICS(txt){
+  var evs=parseICS(txt),mon=mondayOf(new Date());
+  evCache=occurrences(evs,mon,addDays(mon,7));
+  renderAgenda();
+}
+function loadAgenda(){
+  var tries=[ICS_URL,
+    'https://api.allorigins.win/raw?url='+encodeURIComponent(ICS_URL),
+    'https://corsproxy.io/?'+encodeURIComponent(ICS_URL)];
+  var n=0;
+  function next(){
+    if(n>=tries.length){
+      var c=null;try{c=localStorage.getItem(LSK);}catch(e){}
+      if(c){useICS(c);stamp('agenda (copie du dernier succès)');}
+      else{$('today').innerHTML='<div class="empty err">Agenda injoignable.<br>Nouvel essai dans 30 min.</div>';$('week').innerHTML='';}
+      return;
+    }
+    xhr(tries[n++],function(ok,t){
+      if(ok&&t.indexOf('BEGIN:VCALENDAR')>=0){
+        try{localStorage.setItem(LSK,t);}catch(e){}
+        useICS(t);stamp('agenda');
+      }else next();
+    },15000);
+  }
+  next();
+}
+function stamp(what){$('foot').textContent='Mis à jour '+hm(new Date());}
+
+/* ---------- démarrage ---------- */
+function refresh(){renderDinners();loadWeather();loadAgenda();}
+tick();renderDinners();
+setInterval(tick,5000);
+setInterval(function(){renderDinners();if(evCache)renderAgenda();},60000);
+refresh();
+setInterval(refresh,REFRESH_MS);
+})();
+</script>
+
+</body></html>
